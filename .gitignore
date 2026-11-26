@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# demo outputs are regenerated in seconds
+results_demo/
+report_demo/
+data/demo_questions.jsonl
+# Commit data/questions.jsonl, results/ and report/ for your real run so others can reproduce it.

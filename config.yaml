@@ -1,0 +1,88 @@
+# Prompt Sensitivity Benchmark: main config.
+# Paths are relative to this file. Model tags/IDs change over time: check them
+# (`ollama list`, provider model pages) before a run and keep them pinned in the write-up.
+
+questions_path: data/questions.jsonl
+results_dir: results
+report_dir: report
+
+# T1-T5 are the core benchmark. Add T6 (shuffled option order) to also measure position bias.
+templates: [T1, T2, T3, T4, T5]
+
+model_defaults:
+  temperature: 0.0
+  max_tokens: 64
+  seed: 42
+  concurrency: 1
+  repeats: 1
+  timeout: 120
+
+models:
+  # ---------- Local models via Ollama (free). `ollama pull <tag>` first. ----------
+  - name: llama3.1-8b
+    provider: ollama
+    model: llama3.1:8b
+
+  - name: qwen2.5-7b
+    provider: ollama
+    model: qwen2.5:7b
+
+  - name: mistral-7b
+    provider: ollama
+    model: mistral:7b
+
+  - name: gemma2-9b
+    provider: ollama
+    model: gemma2:9b
+
+  - name: phi4-mini
+    provider: ollama
+    model: phi4-mini
+
+  # Reasoning models (qwen3, deepseek-r1) think before answering. Either switch thinking
+  # off or give them far more tokens, or the reply gets cut off and counts as unparseable.
+  - name: qwen3-8b
+    provider: ollama
+    model: qwen3:8b
+    think: false
+    enabled: false
+
+  # ---------- Hosted models (OpenAI-compatible APIs). Keys go in .env ----------
+  - name: llama3.3-70b-groq
+    provider: openai_compatible
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: llama-3.3-70b-versatile
+    concurrency: 2
+    repeats: 2          # API backends are not always deterministic at temperature 0
+    enabled: false
+
+  - name: llama3.3-70b-openrouter
+    provider: openai_compatible
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model: meta-llama/llama-3.3-70b-instruct
+    concurrency: 4
+    repeats: 2
+    enabled: false
+    extra:
+      headers: {X-Title: prompt-sensitivity-bench}
+
+  - name: gemini-flash
+    provider: openai_compatible
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+    model: gemini-2.5-flash
+    seed: null           # drop the seed field if the endpoint rejects it
+    max_tokens: 256
+    concurrency: 2
+    repeats: 2
+    enabled: false
+    extra:
+      body: {reasoning_effort: none}   # turn thinking off; check current docs if it errors
+
+analysis:
+  bootstrap_samples: 2000
+  bootstrap_seed: 0
+  alpha: 0.05
+  examples_per_model: 3

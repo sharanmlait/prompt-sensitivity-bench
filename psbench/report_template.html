@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Sensitivity Benchmark</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --bg: #f7f7f5; --surface-1: #ffffff; --border: #e3e3e0; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666; --text-muted: #8a8a8a;
+  --accent: #257de0; --warn-bg: #fff4e0; --warn-border: #f2a600;
+  --good: #008a17; --bad: #d93a3b;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
+  --seq-lo: #cce3fd; --seq-hi: #0e3d7e;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --bg: #111111; --surface-1: #191919; --border: #2e2e2e; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --text-muted: #7a7a7a;
+    --accent: #338ced; --warn-bg: #2b2208; --warn-border: #d28e05;
+    --good: #0aac23; --bad: #eb6263;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+    --seq-lo: #1d2a3a; --seq-hi: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--bg); color: var(--text-primary); min-height: 100vh;
+  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 40px 24px 80px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.02em; }
+h2 { font-size: 20px; margin: 48px 0 6px; letter-spacing: -0.01em; }
+h3 { font-size: 16px; margin: 24px 0 8px; }
+p.lede { color: var(--text-secondary); margin: 0 0 24px; max-width: 760px; }
+p.note, .caption { color: var(--text-secondary); font-size: 13.5px; max-width: 760px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-top: 14px; }
+.banner { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px; padding: 12px 16px; margin: 0 0 24px; font-size: 14px; }
+.banner strong { font-weight: 650; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.kpi .label { color: var(--text-secondary); font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; }
+.kpi .value { font-size: 21px; overflow-wrap: anywhere; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.kpi .sub { color: var(--text-secondary); font-size: 13px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+th, td { text-align: right; padding: 8px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12.5px; cursor: pointer; user-select: none; }
+th[data-sort]::after { content: " ↕"; color: var(--text-muted); }
+th.sorted-asc::after { content: " ↑"; color: var(--text-primary); }
+th.sorted-desc::after { content: " ↓"; color: var(--text-primary); }
+td .ci { color: var(--text-muted); font-size: 12px; }
+.scroll { overflow-x: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 10px; font-size: 13px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+svg text { fill: var(--text-secondary); font-size: 12px; font-family: inherit; }
+svg .axis line, svg .grid line { stroke: var(--grid); }
+svg .range { stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; }
+svg .dot { stroke: var(--surface-1); stroke-width: 2; }
+svg .hit { fill: transparent; cursor: default; }
+.bars .row { display: grid; grid-template-columns: 180px 1fr 64px; align-items: center; gap: 10px; margin: 6px 0; font-size: 14px; }
+.bars .track { position: relative; height: 18px; }
+.bars .fill { position: absolute; left: 0; top: 2px; bottom: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.bars .cibar { position: absolute; top: 8px; height: 2px; background: var(--text-primary); opacity: .55; }
+.bars .val { text-align: right; font-variant-numeric: tabular-nums; }
+.heat td.cell { text-align: center; font-weight: 600; min-width: 64px; }
+.sig { font-size: 12px; }
+.sig td, .sig th { padding: 5px 8px; text-align: center; }
+.sig td.yes { font-weight: 700; }
+details { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-top: 12px; }
+summary { cursor: pointer; font-weight: 600; }
+summary .meta { color: var(--text-secondary); font-weight: 400; font-size: 13px; margin-left: 8px; }
+.example { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+.example .q { font-weight: 550; }
+.example ol { margin: 6px 0 10px 20px; padding: 0; color: var(--text-secondary); font-size: 14px; }
+.example li.correct { color: var(--text-primary); font-weight: 600; }
+.resp { display: grid; grid-template-columns: 44px 70px 1fr; gap: 8px; font-size: 13px; padding: 3px 0; }
+.resp code { white-space: pre-wrap; word-break: break-word; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.tag { font-size: 12px; font-weight: 650; }
+.tag.ok { color: var(--good); } .tag.no { color: var(--bad); }
+.tooltip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.14); opacity: 0; transition: opacity .08s; z-index: 10; max-width: 280px; }
+.tooltip .t-title { font-weight: 650; margin-bottom: 2px; }
+.tooltip .t-sub { color: var(--text-secondary); }
+ul.method { color: var(--text-secondary); font-size: 14px; max-width: 800px; padding-left: 18px; }
+ul.method li { margin: 4px 0; }
+footer { margin-top: 56px; color: var(--text-muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<main id="app"></main>
+<div class="tooltip" id="tip"></div>
+</div>
+<script>
+const DATA = /*__DATA__*/null;
+const SERIES = ["--s1","--s2","--s3","--s4","--s5","--s6"].map(v => `var(${v})`);
+const pct = (x, d = 1) => x == null ? "–" : (100 * x).toFixed(d) + "%";
+const pp = (x, d = 1) => x == null ? "–" : (100 * x).toFixed(d) + " pts";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const app = document.getElementById("app");
+const tip = document.getElementById("tip");
+
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.style.opacity = 1;
+  const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+  const y = Math.min(ev.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.style.opacity = 0; }
+function bindTips(root) {
+  root.querySelectorAll("[data-tip]").forEach(el => {
+    el.addEventListener("mousemove", ev => showTip(ev, el.dataset.tip));
+    el.addEventListener("mouseleave", hideTip);
+  });
+}
+
+function render() {
+  const M = DATA.models, T = DATA.templates;
+  const tColor = Object.fromEntries(T.map((t, i) => [t, SERIES[i % SERIES.length]]));
+  const tDesc = Object.fromEntries(DATA.template_summary.map(s => [s.template, s]));
+  let h = "";
+
+  h += `<h1>Prompt Sensitivity Benchmark</h1>
+  <p class="lede">The same ${DATA.n_questions} multiple-choice questions, asked ${T.length} different ways.
+  A stable model scores about the same no matter how the question is phrased. An unstable one moves when only the wording changes.</p>`;
+
+  if (DATA.synthetic_data || DATA.simulated_models.length) {
+    h += `<div class="banner"><strong>Demo data.</strong> ${DATA.synthetic_data ? "The questions are synthetic placeholders. " : ""}
+    ${DATA.simulated_models.length ? `These models are simulated (provider: mock): ${DATA.simulated_models.map(esc).join(", ")}. ` : ""}
+    The numbers below only show that the pipeline works. They say nothing about real models.</div>`;
+  }
+
+  if (!M.length) { app.innerHTML = h + "<p>No results yet. Run <code>python -m psbench run</code>.</p>"; return; }
+
+  const stable = [...M].sort((a, b) => a.spread - b.spread)[0];
+  const shaky = [...M].sort((a, b) => b.spread - a.spread)[0];
+  const consist = [...M].sort((a, b) => b.consistency - a.consistency)[0];
+  const worstT = [...DATA.template_summary].sort((a, b) => a.mean_delta_vs_first - b.mean_delta_vs_first)[0];
+  h += `<div class="kpis">
+    <div class="kpi"><div class="label">Most stable</div><div class="value">${esc(stable.model)}</div><div class="sub">spread ${pp(stable.spread)}</div></div>
+    <div class="kpi"><div class="label">Least stable</div><div class="value">${esc(shaky.model)}</div><div class="sub">spread ${pp(shaky.spread)} (${esc(shaky.best_template)} vs ${esc(shaky.worst_template)})</div></div>
+    <div class="kpi"><div class="label">Most consistent answers</div><div class="value">${pct(consist.consistency, 0)}</div><div class="sub">${esc(consist.model)}: same answer in all ${T.length} templates</div></div>
+    <div class="kpi"><div class="label">Hardest template on average</div><div class="value">${esc(worstT.template)}</div><div class="sub">${pp(worstT.mean_delta_vs_first)} vs ${esc(T[0])} (${esc(worstT.changes)})</div></div>
+  </div>`;
+
+  // Leaderboard
+  h += `<h2>Leaderboard</h2>
+  <p class="note">Sorted by mean accuracy. Click a column to re-sort. Spread = best template minus worst template; brackets are 95% bootstrap intervals.
+  Consistency = share of questions answered identically under every template. Significant pairs = template pairs whose accuracy differs after Holm correction (α = ${DATA.alpha}).</p>
+  <div class="card scroll"><table id="lb"><thead><tr>
+    <th data-sort="model">Model</th><th data-sort="mean_accuracy">Mean acc</th><th data-sort="min_accuracy">Range</th>
+    <th data-sort="spread">Spread</th><th data-sort="std">Std</th><th data-sort="consistency">Consistency</th>
+    <th data-sort="flip_rate">Flip rate</th><th data-sort="parse_fail_rate">Parse fail</th><th data-sort="significant_pairs">Sig. pairs</th><th data-sort="stability_rank">Stab. rank</th>
+  </tr></thead><tbody></tbody></table></div>`;
+
+  // Dot plot
+  h += `<h2>How far each model's score moves</h2>
+  <p class="note">Each dot is one template's accuracy; the line spans worst to best. Hover a dot for its value and interval.</p>
+  <div class="card"><div class="legend">${T.map(t => `<span><i style="background:${tColor[t]}"></i>${esc(t)}: ${esc(tDesc[t].changes)}</span>`).join("")}</div>
+  <div id="dots"></div></div>`;
+
+  // Heatmap
+  h += `<h2>Accuracy by model and template</h2>
+  <p class="note">Darker = higher accuracy. The last row is how many points the template moved, averaged across models, relative to ${esc(T[0])}.</p>
+  <div class="card scroll"><table class="heat"><thead><tr><th>Model</th>${T.map(t => `<th style="text-align:center">${esc(t)}</th>`).join("")}</tr></thead><tbody>`;
+  const allAcc = M.flatMap(m => m.templates.map(t => t.accuracy));
+  const lo = Math.min(...allAcc), hi = Math.max(...allAcc);
+  for (const m of M) {
+    h += `<tr><td>${esc(m.model)}</td>` + m.templates.map(t => {
+      const f = hi > lo ? (t.accuracy - lo) / (hi - lo) : 0.5;
+      const bg = `color-mix(in oklab, var(--seq-hi) ${Math.round(f * 100)}%, var(--seq-lo))`;
+      const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      const fg = (dark ? f < 0.55 : f > 0.5) ? "#ffffff" : "#191919";
+      return `<td class="cell" style="background:${bg};color:${fg}" data-tip="<div class='t-title'>${esc(m.model)} · ${esc(t.template)}</div>Accuracy ${pct(t.accuracy)}<div class='t-sub'>95% CI ${pct(t.ci[0])}–${pct(t.ci[1])} · parse fail ${pct(t.parse_fail_rate)}</div>">${(100 * t.accuracy).toFixed(1)}</td>`;
+    }).join("") + "</tr>";
+  }
+  h += `<tr><td style="color:var(--text-secondary)">Avg change vs ${esc(T[0])}</td>${DATA.template_summary.map(s => `<td style="text-align:center;color:var(--text-secondary)">${s.mean_delta_vs_first >= 0 ? "+" : ""}${(100 * s.mean_delta_vs_first).toFixed(1)}</td>`).join("")}</tr>`;
+  h += `</tbody></table></div>`;
+
+  // Consistency bars
+  h += `<h2>Answer consistency</h2>
+  <p class="note">Two templates can both score 70% while getting <em>different</em> questions right. This counts the questions where the model gave the same answer every time. Thin black line = 95% interval.</p>
+  <div class="card bars" id="cons"></div>`;
+
+  // Templates
+  h += `<h2>The templates</h2><div class="card scroll"><table><thead><tr><th>Template</th><th style="text-align:left">What it changes</th><th style="text-align:left">Description</th><th>Avg acc</th></tr></thead><tbody>
+  ${DATA.template_summary.map(s => `<tr><td>${esc(s.template)}</td><td style="text-align:left">${esc(s.changes)}</td><td style="text-align:left;white-space:normal">${esc(s.description)}</td><td>${pct(s.mean_accuracy)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+
+  // Per model details
+  h += `<h2>Per-model detail</h2><p class="note">Pairwise significance and real examples where only the phrasing changed and the answer flipped.</p>`;
+  for (const m of M) {
+    h += `<details><summary>${esc(m.model)}<span class="meta">${esc(m.model_id || "")} · n=${m.n} · ${m.significant_pairs} significant pair(s)${m.determinism ? ` · repeat agreement ${pct(m.determinism.same_answer_rate)}` : ""}</span></summary>`;
+    h += `<h3>Template pairs (Holm-adjusted p-values)</h3><div class="scroll"><table class="sig"><thead><tr><th></th>${T.map(t => `<th>${esc(t)}</th>`).join("")}</tr></thead><tbody>`;
+    for (const a of T) {
+      h += `<tr><td>${esc(a)}</td>` + T.map(b => {
+        if (a === b) return "<td>·</td>";
+        const p = m.pairs.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+        const txt = p.p_holm < 0.001 ? "<0.001" : p.p_holm.toFixed(3);
+        return `<td class="${p.significant ? "yes" : ""}" data-tip="<div class='t-title'>${esc(p.a)} vs ${esc(p.b)}</div>${pct(p.acc_a)} vs ${pct(p.acc_b)}<div class='t-sub'>flip rate ${pct(p.flip_rate)} · discordant ${p.b01 + p.b10} · raw p ${p.p.toFixed(4)}</div>">${txt}${p.significant ? " *" : ""}</td>`;
+      }).join("") + "</tr>";
+    }
+    h += `</tbody></table></div><p class="caption">* = significant at α = ${DATA.alpha} after Holm correction. Hover a cell for details.</p>`;
+    if (m.examples.length) {
+      h += `<h3>Examples where the phrasing flipped the answer</h3>`;
+      for (const ex of m.examples) {
+        h += `<div class="example"><div class="q">${esc(ex.question)} <span class="caption">(${esc(ex.qid)})</span></div><ol type="A">${ex.choices.map((c, i) => `<li class="${i === ex.answer_index ? "correct" : ""}">${esc(c)}${i === ex.answer_index ? " ✓" : ""}</li>`).join("")}</ol>`;
+        for (const r of ex.by_template) {
+          h += `<div class="resp"><span>${esc(r.template)}</span><span class="tag ${r.correct ? "ok" : "no"}">${r.correct ? "✓ right" : (r.parsed_index == null ? "✗ unparsed" : "✗ wrong")}</span><code>${esc(r.response)}</code></div>`;
+        }
+        h += `</div>`;
+      }
+    }
+    h += `</details>`;
+  }
+
+  h += `<h2>Method</h2><ul class="method">
+    <li>${DATA.n_questions} questions (${Object.entries(DATA.sources).map(([k, v]) => `${v} ${esc(k)}`).join(", ")}), fixed seed. Each asked under ${T.length} templates that keep meaning identical and change one surface feature.</li>
+    <li>Temperature 0 and a fixed token cap. Every raw reply is saved; answers are extracted by a rule-based parser that never guesses. Unparseable replies count as wrong and are reported separately.</li>
+    <li>Metrics use only questions answered under every template, so comparisons are paired.</li>
+    <li>Confidence intervals: ${DATA.bootstrap_samples} bootstrap resamples of questions. Template differences: exact McNemar test, Holm-corrected across all ${T.length * (T.length - 1) / 2} pairs per model.</li>
+    <li>With ~200 questions, one accuracy number carries roughly ±3 points of sampling noise, so small spreads may not be real. Check the interval and the significance table before drawing conclusions.</li>
+  </ul>
+  <footer>Generated by psbench. Model runs: ${M.map(m => `${esc(m.model)} ${esc((m.run_dates[0] || "").slice(0, 10))}`).join(" · ")}</footer>`;
+
+  app.innerHTML = h;
+  drawLeaderboard(M);
+  drawDots(M, T, tColor);
+  drawConsistency(M);
+  bindTips(app);
+}
+
+function drawLeaderboard(M) {
+  const table = document.getElementById("lb");
+  const body = table.querySelector("tbody");
+  let key = "mean_accuracy", dir = -1;
+  function fill() {
+    const rows = [...M].sort((a, b) => {
+      const x = a[key], y = b[key];
+      return (typeof x === "string" ? x.localeCompare(y) : x - y) * dir;
+    });
+    body.innerHTML = rows.map(m => `<tr>
+      <td>${esc(m.model)}</td>
+      <td>${pct(m.mean_accuracy)}</td>
+      <td>${pct(m.min_accuracy)}–${pct(m.max_accuracy)}</td>
+      <td>${pp(m.spread)} <span class="ci">[${(100 * m.spread_ci[0]).toFixed(1)}, ${(100 * m.spread_ci[1]).toFixed(1)}]</span></td>
+      <td>${pp(m.std)}</td>
+      <td>${pct(m.consistency)} <span class="ci">[${(100 * m.consistency_ci[0]).toFixed(0)}, ${(100 * m.consistency_ci[1]).toFixed(0)}]</span></td>
+      <td>${pct(m.flip_rate)}</td>
+      <td>${pct(m.parse_fail_rate)}</td>
+      <td>${m.significant_pairs}</td>
+      <td>${m.stability_rank}</td></tr>`).join("");
+    table.querySelectorAll("th").forEach(th => {
+      th.classList.toggle("sorted-asc", th.dataset.sort === key && dir === 1);
+      th.classList.toggle("sorted-desc", th.dataset.sort === key && dir === -1);
+    });
+  }
+  table.querySelectorAll("th[data-sort]").forEach(th => th.addEventListener("click", () => {
+    if (key === th.dataset.sort) dir = -dir; else { key = th.dataset.sort; dir = key === "model" ? 1 : -1; }
+    fill();
+  }));
+  fill();
+}
+
+function drawDots(M, T, tColor) {
+  const el = document.getElementById("dots");
+  const W = Math.max(560, el.clientWidth), rowH = 40, left = 170, right = 24, top = 10, bottom = 30;
+  const H = top + bottom + rowH * M.length;
+  const all = M.flatMap(m => m.templates.map(t => t.accuracy));
+  let lo = Math.floor(Math.min(...all) * 20) / 20, hi = Math.ceil(Math.max(...all) * 20) / 20;
+  if (hi - lo < 0.1) { lo = Math.max(0, lo - 0.05); hi = Math.min(1, hi + 0.05); }
+  const x = v => left + (v - lo) / (hi - lo) * (W - left - right);
+  let s = `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dot plot of accuracy per template for each model">`;
+  s += `<g class="grid">`;
+  for (let v = lo; v <= hi + 1e-9; v += 0.05) {
+    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${top}" y2="${H - bottom}"/><text x="${x(v)}" y="${H - bottom + 18}" text-anchor="middle">${Math.round(v * 100)}%</text>`;
+  }
+  s += `</g>`;
+  M.forEach((m, i) => {
+    const y = top + rowH * i + rowH / 2;
+    s += `<text x="${left - 12}" y="${y + 4}" text-anchor="end" style="fill:var(--text-primary)">${esc(m.model)}</text>`;
+    s += `<line class="range" x1="${x(m.min_accuracy)}" x2="${x(m.max_accuracy)}" y1="${y}" y2="${y}"/>`;
+    m.templates.forEach(t => {
+      const tipHtml = `<div class='t-title'>${esc(m.model)} · ${esc(t.template)}</div>Accuracy ${pct(t.accuracy)}<div class='t-sub'>95% CI ${pct(t.ci[0])}–${pct(t.ci[1])}</div>`;
+      s += `<circle class="dot" cx="${x(t.accuracy)}" cy="${y}" r="6" fill="${tColor[t.template]}"/>`;
+      s += `<circle class="hit" cx="${x(t.accuracy)}" cy="${y}" r="12" data-tip="${tipHtml}"/>`;
+    });
+  });
+  s += `</svg>`;
+  el.innerHTML = s;
+}
+
+function drawConsistency(M) {
+  const el = document.getElementById("cons");
+  const rows = [...M].sort((a, b) => b.consistency - a.consistency);
+  el.innerHTML = rows.map(m => `<div class="row" data-tip="<div class='t-title'>${esc(m.model)}</div>Same answer in every template: ${pct(m.consistency)}<div class='t-sub'>95% CI ${pct(m.consistency_ci[0])}–${pct(m.consistency_ci[1])} · all correct ${pct(m.all_correct_rate)} · all wrong ${pct(m.all_wrong_rate)}</div>">
+    <span>${esc(m.model)}</span>
+    <div class="track"><div class="fill" style="width:${100 * m.consistency}%"></div>
+    <div class="cibar" style="left:${100 * m.consistency_ci[0]}%;width:${100 * (m.consistency_ci[1] - m.consistency_ci[0])}%"></div></div>
+    <span class="val">${pct(m.consistency)}</span></div>`).join("");
+}
+
+render();
+window.addEventListener("resize", () => { const M = DATA.models; if (M.length) drawDots(M, DATA.templates, Object.fromEntries(DATA.templates.map((t, i) => [t, SERIES[i % SERIES.length]]))); bindTips(document.getElementById("dots")); });
+</script>
+</body>
+</html>

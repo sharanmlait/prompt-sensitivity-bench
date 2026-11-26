@@ -1,0 +1,41 @@
+# Offline demo: synthetic questions + SIMULATED models (provider: mock).
+# Use it to see the whole pipeline and report without a GPU or API key:
+#   python -m psbench --config config.demo.yaml prepare --synthetic 200
+#   python -m psbench --config config.demo.yaml all
+# The numbers mean nothing about real models.
+
+questions_path: data/demo_questions.jsonl
+results_dir: results_demo
+report_dir: report_demo
+templates: [T1, T2, T3, T4, T5]
+
+model_defaults: {concurrency: 4, repeats: 1}
+
+models:
+  - name: sim-steady-large
+    provider: mock
+    model: mock
+    skill: 0.82
+    sensitivity: 0.08
+    format_fail: {T4: 0.01}
+  - name: sim-mid
+    provider: mock
+    model: mock
+    skill: 0.70
+    sensitivity: 0.22
+    format_fail: {T4: 0.04, T3: 0.02}
+  - name: sim-format-fragile
+    provider: mock
+    model: mock
+    skill: 0.68
+    sensitivity: 0.15
+    format_fail: {T4: 0.25, T5: 0.05}
+  - name: sim-jittery-small
+    provider: mock
+    model: mock
+    skill: 0.55
+    sensitivity: 0.45
+    format_fail: {T2: 0.05, T4: 0.08}
+    position_bias: 0.6
+    repeats: 2
+    nondeterminism: 0.1
